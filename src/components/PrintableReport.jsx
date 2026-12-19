@@ -1,9 +1,10 @@
 import { format } from 'date-fns'
-import { getBusinessName } from '../lib/localdb'
+import { useBusinessName } from '../lib/useBusinessName'
 import { active, breakdown, formatVolume, fmtDate, fmtTime, num } from '../lib/utils'
 
 /** A4 report sheet. Looks like paper on screen and prints cleanly via window.print() (see index.css @media print). */
 export default function PrintableReport({ report }) {
+  const businessName = useBusinessName()
   const { rows, label, periodText, generatedAt, preparedBy } = report
   const valid = active(rows)                       // cancelled records are listed but not counted
   const trucks = valid.length
@@ -16,7 +17,7 @@ export default function PrintableReport({ report }) {
     <article className="report-sheet">
       <header className="report-head">
         <h1>QUARRY TRUCK DELIVERY REPORT</h1>
-        <h2>{getBusinessName()}</h2>
+        <h2>{businessName}</h2>
         <p><b>{label}</b> · Period: <b>{periodText}</b></p>
         <p>Generated: {format(generatedAt, 'dd MMMM yyyy, hh:mm a')}</p>
       </header>

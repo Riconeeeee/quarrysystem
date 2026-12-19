@@ -38,13 +38,16 @@ export default function Reports() {
       const fmt = (s) => format(parseISO(s), 'dd MMMM yyyy')
       const periodText = from === to ? fmt(from) : `${fmt(from)} – ${fmt(to)}`
       setReport({ rows, from, to, label: KINDS[kind], periodText, generatedAt: new Date(), preparedBy: profile.full_name })
-      await logActivity(profile, 'REPORT_GENERATED', { details: `${KINDS[kind]} generated for ${periodText} (${rows.length} records).` })
+      try { await logActivity(profile, 'REPORT_GENERATED', { details: `${KINDS[kind]} generated for ${periodText} (${rows.length} records).` }) }
+      catch (e) { toast.error(`Report is ready, but its activity log failed: ${e.message}`) }
       toast.success(`Report ready – ${rows.length} record${rows.length === 1 ? '' : 's'}.`)
     } catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
 
   async function print() {
-    await logActivity(profile, 'REPORT_PRINTED', { details: `${report.label} printed for ${report.periodText}.` })
+    try {
+      await logActivity(profile, 'REPORT_PRINTED', { details: `${report.label} printed for ${report.periodText}.` })
+    } catch (e) { toast.error(`Report print activity could not be logged: ${e.message}`) }
     window.print()                                    // print styles in index.css hide everything except the report
   }
 

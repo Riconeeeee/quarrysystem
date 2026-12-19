@@ -13,7 +13,7 @@ const PAGE_SIZE = 15
 const EMPTY_FILTERS = { search: '', period: 'all', date: '', material: '', destination: '', status: '', type: '' }
 
 export default function Records() {
-  const { isAdmin, canWrite, canEditRecord, profile } = useAuth()
+  const { isAdmin, canAddRecord, canEditRecord, profile } = useAuth()
   const toast = useToast()
   const [params, setParams] = useSearchParams()
   const [rows, setRows] = useState([])
@@ -22,7 +22,7 @@ export default function Records() {
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [form, setForm] = useState(params.get('new') === '1' && canWrite ? { record: null } : null)
+  const [form, setForm] = useState(params.get('new') === '1' && canAddRecord ? { record: null } : null)
   const [viewing, setViewing] = useState(null)
   const [deleting, setDeleting] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -61,16 +61,20 @@ export default function Records() {
     setBusy(true)
     try {
       await deleteRecord(deleting.id)
-      await logActivity(profile, 'RECORD_DELETED', { transaction_id: deleting.transaction_id, details: `Record ${deleting.transaction_id} (${deleting.plate_number}) was deleted.` })
+      try {
+        await logActivity(profile, 'RECORD_DELETED', { transaction_id: deleting.transaction_id, details: `Record ${deleting.transaction_id} (${deleting.plate_number}) was deleted.` })
+      } catch (e) {
+        toast.error(`Record ${deleting.transaction_id} was deleted, but its activity log failed: ${e.message}`)
+      }
       toast.success(`Record ${deleting.transaction_id} deleted.`)
-      setDeleting(null); load()
+      setDeleting(null); setPage(1); await load()
     } catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
 
   return (
     <>
       <PageHeader title="Truck records" subtitle={`${filtered.length} record${filtered.length === 1 ? '' : 's'} found`}>
-        {canWrite && <button className="btn btn-primary" onClick={() => setForm({ record: null })}><Plus size={16} />New record</button>}
+        {canAddRecord && <button className="btn btn-primary" onClick={() => setForm({ record: null })}><Plus size={16} />New record</button>}
       </PageHeader>
 
       <div className="card filters no-print">
@@ -89,11 +93,11 @@ export default function Records() {
       <div className="card table-card">
         {loading ? <PageLoader text="Loading records…" /> : visible.length === 0 ? (
           <EmptyState title={hasFilters ? 'No records match these filters' : 'No truck records yet'}
-            text={hasFilters ? 'Try clearing a filter or searching for something else.' : canWrite ? 'Record the first truck to get started.' : 'Records will appear once staff start recording trucks.'}
-            action={!hasFilters && canWrite && <button className="btn btn-primary" onClick={() => setForm({ record: null })}><Plus size={16} />New record</button>} />
+            text={hasFilters ? 'Try clearing a filter or searching for something else.' : canAddRecord ? 'Record the first truck to get started.' : 'Records will appear once staff start recording trucks.'}
+            action={!hasFilters && canAddRecord && <button className="btn btn-primary" onClick={() => setForm({ record: null })}><Plus size={16} />New record</button>} />
         ) : (
           <div className="table-wrap">
-            <table className="table">
+            <table className="table records-table">
               <thead><tr><th>Transaction ID</th><th>Plate</th><th>Driver</th><th>Material</th><th>Quantity</th><th>Destination</th><th>Customer</th><th>Type</th><th>Status</th><th>Date</th><th>Time</th><th>Recorded by</th><th className="right">Actions</th></tr></thead>
               <tbody>
                 {visible.map((r) => (
@@ -117,7 +121,7 @@ export default function Records() {
               <button className="btn btn-sm" disabled={page === pages} onClick={() => setPage(page + 1)}>Next</button></div></div>)}
       </div>
 
-      {form && <RecordForm record={form.record} lookups={lookups} onClose={() => setForm(null)} onSaved={() => { setForm(null); load() }} />}
+      {form && <RecordForm record={form.record} lookups={lookups} onClose={() => setForm(null)} onSaved={() => { setForm(null); setPage(1); load() }} />}
       {deleting && <ConfirmDialog title="Delete this record?" busy={busy} onClose={() => setDeleting(null)} onConfirm={confirmDelete}
         message={`This permanently removes ${deleting.transaction_id} (truck ${deleting.plate_number}). This cannot be undone.`} />}
       {viewing && (

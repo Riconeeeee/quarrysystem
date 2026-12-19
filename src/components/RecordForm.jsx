@@ -6,6 +6,8 @@ import { useToast } from '../context/ToastContext'
 import { insertRecord, updateRecord, resolveLookup, logActivity } from '../services/api'
 import { UNITS, TYPES, STATUSES, ymd, nowTime } from '../lib/utils'
 
+const AUTO_STATUS = 'Completed'
+
 /** Add / edit modal for a truck transaction. Used for both Loading and Delivery records. */
 export default function RecordForm({ record, lookups, onClose, onSaved }) {
   const { profile } = useAuth()
@@ -22,7 +24,7 @@ export default function RecordForm({ record, lookups, onClose, onSaved }) {
   } : {
     plate_number: '', driver_name: '', driver_contact: '', material: '', quantity: '', unit: 'm³',
     destination: '', customer: '', record_date: ymd(new Date()), record_time: nowTime(),
-    transaction_type: 'Delivery', status: 'Pending', remarks: '',
+    transaction_type: 'Delivery', remarks: '',
   })
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }))
 
@@ -49,7 +51,7 @@ export default function RecordForm({ record, lookups, onClose, onSaved }) {
         plate_number: f.plate_number.trim().toUpperCase(), driver_name: f.driver_name.trim(),
         driver_contact: f.driver_contact.trim() || null, material_id, quantity: Number(f.quantity), unit: f.unit,
         destination_id, customer_id, record_date: f.record_date, record_time: f.record_time,
-        transaction_type: f.transaction_type, status: f.status, remarks: f.remarks.trim() || null,
+        transaction_type: f.transaction_type, status: editing ? f.status : AUTO_STATUS, remarks: f.remarks.trim() || null,
       }
       const saved = editing ? await updateRecord(record.id, payload) : await insertRecord(payload)
 
@@ -61,7 +63,11 @@ export default function RecordForm({ record, lookups, onClose, onSaved }) {
           ? `Truck ${saved.plate_number} completed a ${saved.transaction_type.toLowerCase()}.`
           : `Record ${saved.transaction_id} (${saved.plate_number}) was edited.`
       }
-      await logActivity(profile, action, { record_id: saved.id, transaction_id: saved.transaction_id, details })
+      try {
+        await logActivity(profile, action, { record_id: saved.id, transaction_id: saved.transaction_id, details })
+      } catch (err) {
+        toast.error(`Record ${saved.transaction_id} was saved, but its activity log failed: ${err.message}`)
+      }
       toast.success(editing ? `Record ${saved.transaction_id} updated.` : `Record ${saved.transaction_id} saved.`)
       onSaved(saved)
     } catch (err) {
@@ -86,7 +92,7 @@ export default function RecordForm({ record, lookups, onClose, onSaved }) {
           <input className="input" list="dl-materials" value={f.material} onChange={onMaterial} placeholder="Pick or type a new one" />
           <datalist id="dl-materials">{lookups.materials.map((m) => <option key={m.id} value={m.name} />)}</datalist></Field>
         <div className="row-2">
-          <Field label="Quantity / volume" required><input className="input" type="number" min="0" step="0.01" value={f.quantity} onChange={set('quantity')} /></Field>
+          <Field label="Quantity / volume" required><input className="input" type="number" inputMode="decimal" min="0" step="0.01" value={f.quantity} onChange={set('quantity')} /></Field>
           <Field label="Unit"><select className="input" value={f.unit} onChange={set('unit')}>{UNITS.map((u) => <option key={u}>{u}</option>)}</select></Field>
         </div>
         <Field label="Destination" required>
@@ -97,9 +103,9 @@ export default function RecordForm({ record, lookups, onClose, onSaved }) {
           <datalist id="dl-customers">{lookups.customers.map((m) => <option key={m.id} value={m.name} />)}</datalist></Field>
         <Field label="Date" required><input className="input" type="date" value={f.record_date} onChange={set('record_date')} required /></Field>
         <Field label="Time" required><input className="input" type="time" value={f.record_time} onChange={set('record_time')} required /></Field>
-        <Field label="Status"><select className="input" value={f.status} onChange={set('status')}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></Field>
+        {editing && <Field label="Status"><select className="input" value={f.status} onChange={set('status')}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></Field>}
         <Field label="Recorded by"><input className="input" value={editing ? record.recorded_by_name || '—' : profile.full_name} disabled /></Field>
-        <Field label="Remarks" className="full"><textarea className="input" rows={2} value={f.remarks} onChange={set('remarks')} /></Field>
+        <Field label="Remarks" className={editing ? 'full' : ''}><textarea className="input" rows={2} value={f.remarks} onChange={set('remarks')} /></Field>
         {editing && <p className="muted full small">Transaction ID {record.transaction_id} · created automatically and cannot be changed.</p>}
       </form>
     </Modal>
