@@ -1,30 +1,31 @@
-# Quarry Truck Monitoring – Standalone (no database server)
+# Quarry Truck Monitoring
 
-Same system, but **no Supabase and no online database**. Everything is saved in the browser (localStorage).
+React + Vite frontend backed by Supabase for authentication and shared application data.
 
-## Run it
-Install Node.js 18+ from https://nodejs.org, then in this folder:
+## Configure Supabase
+
+Create a `.env` file in this folder (next to `package.json`) with the project URL and the project's public anon/publishable key:
+
+```env
+VITE_SUPABASE_URL=your-project-url
+VITE_SUPABASE_ANON_KEY=your-anon-or-publishable-key
+```
+
+Use the values from the Supabase project's API settings. Never put a `service_role` key in this frontend. `.env` is ignored by Git; restart Vite after changing it.
+
+Before signing in, apply the database schema, create the initial confirmed user, disable public sign-ups, and deploy the `admin-users` Edge Function. See the Supabase dashboard setup checklist in the project handoff.
+
+## Run locally
+
+Install Node.js 18+, then run:
+
 ```bash
 npm install
-npm run dev        # open http://localhost:5173
+npm run dev
 ```
-No `.env` file is needed.
 
-## First login (starter accounts – change the passwords in Users)
-| Role | Email | Password |
-|---|---|---|
-| Admin | admin@quarry.test | Admin#12345 |
-| Staff | staff@quarry.test | Staff#12345 |
-| Viewer | viewer@quarry.test | Viewer#12345 |
+Open the local URL printed by Vite. Add users through the admin interface after the initial administrator account has been created in Supabase.
 
-Admin → **Users** to add accounts, change roles and reset passwords.
-Admin → **Backup & Settings** to set the business name (printed on reports), load sample data to try things out, and download/restore backups.
+## Build
 
-## Important limits of a no-database version
-- Data exists **only in the browser on the computer you use**. Staff and family on other phones/computers will NOT see it.
-- Clearing browser data, or using a different browser/profile, loses the records → **download a backup regularly**.
-- Logins protect the screens but are not real security: anyone who can open this browser's developer tools can read the data.
-- For multi-user, multi-device use (family monitoring from their own phones) you need a shared database (the Supabase version, or a small server).
-
-## Build for hosting on one computer
-`npm run build`, then serve `dist/` (e.g. `npx serve dist`) and open it from that same computer.
+Run `npm run build`, then serve the generated `dist/` directory with a static host configured to route application URLs to `index.html`.

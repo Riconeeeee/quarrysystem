@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Truck, PackageCheck, Scale, Clock, CheckCircle2, CalendarDays, CalendarRange, Plus, Activity } from 'lucide-react'
+import { Truck, PackageCheck, CalendarDays, CalendarRange, Calendar, Plus, Activity } from 'lucide-react'
 import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts'
-import { subDays, subWeeks, subMonths, startOfWeek, startOfMonth, format, formatDistanceToNow } from 'date-fns'
-import { subscribe } from '../lib/localdb'
+import { subDays, subWeeks, subMonths, startOfWeek, startOfMonth, startOfYear, format, formatDistanceToNow } from 'date-fns'
+import { subscribe } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { fetchRecords, fetchLogs } from '../services/api'
-import { active, ymd, formatVolume } from '../lib/utils'
+import { fetchRecords, fetchLogs, fetchAllDeliveriesCount } from '../services/api'
+import { active, ymd } from '../lib/utils'
 import { PageHeader, StatCard, PageLoader, ErrorBanner, EmptyState } from '../components/ui'
 
 const COLORS = ['#e0a100', '#3f5f73', '#8a6d3b', '#6b8f71', '#b5532f', '#7d7f84', '#2c3e50', '#c9b27c']
@@ -23,22 +23,27 @@ function ChartCard({ title, sub, children, empty }) {
 }
 
 export default function Dashboard() {
-  const { role, canWrite, profile } = useAuth()
+  const { role, canAddRecord, profile } = useAuth()
   const toast = useToast()
   const navigate = useNavigate()
   const [records, setRecords] = useState([])
   const [logs, setLogs] = useState([])
+  const [allDeliveriesCount, setAllDeliveriesCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  // Load the last 6 months of records (enough for every card and chart) plus the activity feed.
+  // Load enough records for year-to-date totals and the existing six-month charts.
   const load = useCallback(async () => {
     try {
-      const from = ymd(startOfMonth(subMonths(new Date(), 5)))
+      const now = new Date()
+      const yearStart = startOfYear(now)
+      const sixMonthStart = startOfMonth(subMonths(now, 5))
+      const from = ymd(yearStart < sixMonthStart ? yearStart : sixMonthStart)
       const [recs, feed] = await Promise.all([fetchRecords({ from }), fetchLogs({ limit: 8, recordOnly: true })])
       setRecords(recs); setLogs(feed); setError('')
+      if (role === 'viewer') setAllDeliveriesCount(await fetchAllDeliveriesCount())
     } catch (e) { setError(e.message) } finally { setLoading(false) }
-  }, [])
+  }, [role])
   useEffect(() => { load() }, [load])
 
   // Live refresh: reloads when records change (this tab or another tab on this device).
@@ -52,10 +57,12 @@ export default function Dashboard() {
     const now = new Date()
     const today = ymd(now), weekStart = ymd(startOfWeek(now, { weekStartsOn: 1 })), monthStart = ymd(startOfMonth(now))
     const act = active(records)
+    const deliveryRows = role === 'viewer' ? act.filter((r) => r.transaction_type === 'Delivery') : act
     const todayRows = act.filter((r) => r.record_date === today)
     const count = (rows, key) => rows.reduce((m, r) => { const k = key(r) || '—'; m[k] = (m[k] || 0) + 1; return m }, {})
     const toList = (m, n = 8) => Object.entries(m).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, n)
     const monthRows = act.filter((r) => r.record_date >= monthStart)
+    const yearRows = act.filter((r) => r.record_date >= ymd(startOfYear(now)))
 
     const perDay = Array.from({ length: 14 }, (_, i) => {
       const day = subDays(now, 13 - i), k = ymd(day), rows = act.filter((r) => r.record_date === k)
@@ -70,39 +77,40 @@ export default function Dashboard() {
       return { label: format(s, 'MMM'), trucks: act.filter((r) => r.record_date.startsWith(k)).length }
     })
     return {
-      trucksToday: todayRows.length,
       deliveriesToday: todayRows.filter((r) => r.transaction_type === 'Delivery').length,
-      volumeToday: formatVolume(todayRows),
-      pending: records.filter((r) => r.status === 'Pending' && r.transaction_type === 'Delivery').length,
-      completed: todayRows.filter((r) => r.status === 'Completed' && r.transaction_type === 'Delivery').length,
-      week: act.filter((r) => r.record_date >= weekStart).length,
-      month: monthRows.length,
+      week: role === 'viewer'
+        ? deliveryRows.filter((r) => r.record_date >= weekStart).length
+        : act.filter((r) => r.record_date >= weekStart).length,
+      month: role === 'viewer'
+        ? deliveryRows.filter((r) => r.record_date >= monthStart).length
+        : monthRows.length,
+      year: role === 'viewer'
+        ? deliveryRows.filter((r) => r.record_date >= ymd(startOfYear(now))).length
+        : yearRows.length,
       perDay, weekly, monthly,
       materials: toList(count(monthRows, (r) => r.material?.name)),
       destinations: toList(count(monthRows, (r) => r.destination?.name)),
     }
-  }, [records])
+  }, [records, role])
 
   if (loading) return <PageLoader text="Loading dashboard…" />
 
   return (
     <>
       <PageHeader title={TITLES[role]} subtitle={`Live figures from your records · ${format(new Date(), 'EEEE, dd MMMM yyyy')}`}>
-        {canWrite && <button className="btn btn-primary" onClick={() => navigate('/records?new=1')}><Plus size={16} />Record a truck</button>}
+        {canAddRecord && <button className="btn btn-primary" onClick={() => navigate('/records?new=1')}><Plus size={16} />Record a truck</button>}
       </PageHeader>
       <ErrorBanner message={error} onRetry={load} />
 
-      <div className="stat-grid">
-        <StatCard icon={Truck} label="Trucks today" value={d.trucksToday} tone="amber" />
+      <div className={`stat-grid ${role === 'viewer' ? 'viewer-stat-grid' : ''}`}>
+        {role === 'viewer' && <StatCard icon={Truck} label="All deliveries" value={allDeliveriesCount} tone="amber" />}
         <StatCard icon={PackageCheck} label="Deliveries today" value={d.deliveriesToday} tone="steel" />
-        <StatCard icon={Scale} label="Volume today" value={d.volumeToday} tone="stone" />
-        <StatCard icon={Clock} label="Pending deliveries" value={d.pending} hint="All dates, still open" tone="warn" />
-        <StatCard icon={CheckCircle2} label="Completed today" value={d.completed} hint="Deliveries" tone="ok" />
-        <StatCard icon={CalendarDays} label="Trucks this week" value={d.week} tone="steel" />
-        <StatCard icon={CalendarRange} label="Trucks this month" value={d.month} tone="steel" />
+        <StatCard icon={CalendarDays} label={role === 'viewer' ? 'Deliveries this week' : 'Trucks this week'} value={d.week} tone="steel" />
+        <StatCard icon={CalendarRange} label={role === 'viewer' ? 'Deliveries this month' : 'Trucks this month'} value={d.month} tone="steel" />
+        <StatCard icon={Calendar} label={role === 'viewer' ? 'Deliveries this year' : 'Trucks this year'} value={d.year} tone="stone" />
       </div>
 
-      <div className="dash-grid">
+      {role !== 'viewer' && <div className="dash-grid">
         <ChartCard title="Trucks per day" sub="Last 14 days" empty={!records.length}>
           <ResponsiveContainer><BarChart data={d.perDay}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="label" fontSize={11} interval={1} /><YAxis allowDecimals={false} fontSize={11} width={28} /><Tooltip /><Bar dataKey="trucks" name="Trucks" fill="#e0a100" radius={[3, 3, 0, 0]} /></BarChart></ResponsiveContainer>
         </ChartCard>
@@ -121,7 +129,7 @@ export default function Dashboard() {
         <ChartCard title="Monthly truck totals" sub="Last 6 months" empty={!records.length}>
           <ResponsiveContainer><BarChart data={d.monthly}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="label" fontSize={11} /><YAxis allowDecimals={false} fontSize={11} width={28} /><Tooltip /><Bar dataKey="trucks" name="Trucks" fill="#6b8f71" radius={[3, 3, 0, 0]} /></BarChart></ResponsiveContainer>
         </ChartCard>
-      </div>
+      </div>}
 
       <div className="card">
         <div className="card-head"><h3><Activity size={16} /> Recent activity</h3></div>

@@ -3,13 +3,20 @@ import { useAuth, homePath } from './context/AuthContext'
 import ProtectedRoute from './components/ProtectedRoute'
 import Layout from './components/Layout'
 import { PageLoader } from './components/ui'
-import Login from './pages/Login'
-import Dashboard from './pages/Dashboard'
-import Records from './pages/Records'
-import Reports from './pages/Reports'
-import ActivityLog from './pages/ActivityLog'
-import Users from './pages/Users'
-import Settings from './pages/Settings'
+import Login from './pages/auth/Login'
+import AdminDashboard from './pages/admin/AdminDashboard'
+import AdminRecords from './pages/admin/AdminRecords'
+import AdminReports from './pages/admin/AdminReports'
+import Users from './pages/admin/Users'
+import ActivityLog from './pages/admin/ActivityLog'
+import Settings from './pages/admin/Settings'
+import StaffDashboard from './pages/staff/StaffDashboard'
+import StaffRecords from './pages/staff/StaffRecords'
+import StaffReports from './pages/staff/StaffReports'
+import ViewerDashboard from './pages/viewer/ViewerDashboard'
+import ViewerRecords from './pages/viewer/ViewerRecords'
+import ViewerReports from './pages/viewer/ViewerReports'
+import MyAccount from './pages/staff/MyAccount'
 
 /** "/" sends each signed-in user to their own role's dashboard. */
 function RoleRedirect() {
@@ -19,18 +26,27 @@ function RoleRedirect() {
 }
 
 export default function App() {
+  const { role } = useAuth()
+  const RecordsPage = role === 'admin' ? AdminRecords : role === 'staff' ? StaffRecords : ViewerRecords
+  const ReportsPage = role === 'admin' ? AdminReports : role === 'staff' ? StaffReports : ViewerReports
+
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/" element={<RoleRedirect />} />
       <Route element={<ProtectedRoute />}>
         <Route element={<Layout />}>
-          {/* Role-specific dashboards (same component, role-guarded URLs) */}
-          <Route element={<ProtectedRoute roles={['admin']} />}><Route path="/admin" element={<Dashboard />} /></Route>
-          <Route element={<ProtectedRoute roles={['staff']} />}><Route path="/staff" element={<Dashboard />} /></Route>
-          <Route element={<ProtectedRoute roles={['viewer']} />}><Route path="/viewer" element={<Dashboard />} /></Route>
-          <Route path="/records" element={<Records />} />
-          <Route path="/reports" element={<Reports />} />
+          {/* Role-specific wrappers share implementation in src/views. */}
+          <Route element={<ProtectedRoute roles={['admin']} />}><Route path="/admin" element={<AdminDashboard />} /></Route>
+          <Route element={<ProtectedRoute roles={['staff']} />}><Route path="/staff" element={<StaffDashboard />} /></Route>
+          <Route element={<ProtectedRoute roles={['viewer']} />}><Route path="/viewer" element={<ViewerDashboard />} /></Route>
+          <Route element={<ProtectedRoute roles={['admin', 'staff']} />}>
+            <Route path="/records" element={<RecordsPage />} />
+            <Route path="/reports" element={<ReportsPage />} />
+          </Route>
+          <Route element={<ProtectedRoute roles={['staff']} />}>
+            <Route path="/account" element={<MyAccount />} />
+          </Route>
           <Route element={<ProtectedRoute roles={['admin']} />}>
             <Route path="/activity" element={<ActivityLog />} />
             <Route path="/users" element={<Users />} />

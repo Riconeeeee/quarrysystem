@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
-import { fetchLogs } from '../services/api'
-import { fmtDateTime } from '../lib/utils'
-import { PageHeader, PageLoader, EmptyState, ErrorBanner } from '../components/ui'
+import { fetchLogs } from '../../services/api'
+import { fmtDateTime } from '../../lib/utils'
+import { PageHeader, PageLoader, EmptyState, ErrorBanner } from '../../components/ui'
 import { format } from 'date-fns'
 
 const ACTIONS = { LOGIN: 'User logged in', RECORD_CREATED: 'Record added', RECORD_UPDATED: 'Record edited', RECORD_DELETED: 'Record deleted', REPORT_GENERATED: 'Report generated', REPORT_PRINTED: 'Report printed' }

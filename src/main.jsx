@@ -5,9 +5,6 @@ import App from './App.jsx'
 import { AuthProvider } from './context/AuthContext.jsx'
 import { ToastProvider } from './context/ToastContext.jsx'
 import './index.css'
-import { initDb } from './lib/localdb'
-
-initDb()   // seeds starter accounts on first run
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
